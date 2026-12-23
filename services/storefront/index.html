@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShopStorm</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>ShopStorm</h1>
+    <p id="who"></p>
+  </header>
+  <main>
+    <section aria-labelledby="h-products">
+      <h2 id="h-products">Products</h2>
+      <div id="products" class="grid"></div>
+    </section>
+    <aside>
+      <h2>Cart</h2>
+      <ul id="cart"></ul>
+      <button id="checkout" disabled>Place order</button>
+      <p id="status" role="status"></p>
+      <h2>You may also like</h2>
+      <ul id="recs"><li>Add a product to see suggestions.</li></ul>
+      <h2>Notifications</h2>
+      <ul id="notes"><li>No orders yet.</li></ul>
+    </aside>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

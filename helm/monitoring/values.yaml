@@ -1,0 +1,90 @@
+prometheus:
+  alertmanager: { enabled: false } # alerts are visible in Prometheus and Grafana
+  prometheus-pushgateway: { enabled: false }
+  configmapReload: { prometheus: { enabled: true } }
+
+  server:
+    fullnameOverride: prometheus
+    nodeSelector: { pool: system }
+    retention: 12h
+    persistentVolume: { enabled: false } # history is lost if the pod restarts
+    global: { scrape_interval: 15s, scrape_timeout: 10s, evaluation_interval: 15s }
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { memory: 768Mi }
+
+  # Unused and expensive scrape jobs.
+  scrapeConfigs:
+    kubernetes-api-servers: { enabled: false }
+    kubernetes-services: { enabled: false }
+    kubernetes-pods-slow: { enabled: false }
+    kubernetes-service-endpoints-slow: { enabled: false }
+    prometheus-pushgateway: { enabled: false }
+
+  # Pod, deployment, HPA and node state.
+  kube-state-metrics:
+    nodeSelector: { pool: system }
+    collectors: [daemonsets, deployments, horizontalpodautoscalers, namespaces, nodes, pods, replicasets, statefulsets]
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 128Mi }
+
+  # System metrics: a DaemonSet, so new nodes are covered automatically.
+  prometheus-node-exporter:
+    hostRootFsMount: { enabled: false } # k3d nodes are containers without mount propagation
+    resources:
+      requests: { cpu: 5m, memory: 16Mi }
+      limits: { memory: 64Mi }
+
+  serverFiles:
+    alerting_rules.yml:
+      groups:
+        - name: shopstorm
+          rules:
+            - alert: HighErrorRate
+              expr: sum by (app_kubernetes_io_name) (rate(http_request_duration_seconds_count{namespace="shop",status=~"5.."}[2m])) / sum by (app_kubernetes_io_name) (rate(http_request_duration_seconds_count{namespace="shop"}[2m])) > 0.05
+              for: 1m
+              labels: { severity: critical }
+              annotations: { summary: "{{ $labels.app_kubernetes_io_name }} fails more than 5% of requests" }
+            - alert: HighLatency
+              expr: histogram_quantile(0.95, sum by (app_kubernetes_io_name, le) (rate(http_request_duration_seconds_bucket{namespace="shop"}[2m]))) > 1
+              for: 2m
+              labels: { severity: warning }
+              annotations: { summary: "{{ $labels.app_kubernetes_io_name }} p95 latency is above 1 second" }
+            - alert: ServiceAtMaxReplicas
+              expr: kube_horizontalpodautoscaler_status_current_replicas{namespace="shop"} >= on (namespace, horizontalpodautoscaler) kube_horizontalpodautoscaler_spec_max_replicas
+              for: 5m
+              labels: { severity: warning }
+              annotations: { summary: "{{ $labels.horizontalpodautoscaler }} cannot scale any further" }
+            - alert: PodRestarting
+              expr: increase(kube_pod_container_status_restarts_total{namespace="shop"}[10m]) > 2
+              labels: { severity: warning }
+              annotations: { summary: "{{ $labels.pod }} keeps restarting" }
+
+grafana:
+  fullnameOverride: grafana
+  nodeSelector: { pool: system }
+  testFramework: { enabled: false }
+  admin: { existingSecret: grafana-admin, userKey: username, passwordKey: password }
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 384Mi }
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts: [grafana.localhost]
+  grafana.ini:
+    analytics: { reporting_enabled: false, check_for_updates: false }
+    dashboards: { default_home_dashboard_path: /var/lib/grafana/dashboards/shopstorm/services.json }
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - { name: Prometheus, uid: prometheus, type: prometheus, url: "http://prometheus.monitoring.svc", isDefault: true, jsonData: { timeInterval: 15s } }
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - { name: shopstorm, folder: ShopStorm, type: file, options: { path: /var/lib/grafana/dashboards/shopstorm } }
+  dashboardsConfigMaps:
+    shopstorm: shopstorm-dashboards

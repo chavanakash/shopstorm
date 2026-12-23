@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShopStorm platform</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>ShopStorm platform</h1>
+    <label>Time range
+      <select id="range">
+        <option value="15">Last 15 minutes</option>
+        <option value="30" selected>Last 30 minutes</option>
+        <option value="60">Last hour</option>
+        <option value="180">Last 3 hours</option>
+      </select>
+    </label>
+    <span id="updated" role="status">Loading…</span>
+  </header>
+  <main>
+    <section class="charts" id="charts" aria-label="Traffic and scale over time"></section>
+    <section>
+      <h2>Services</h2>
+      <div class="scroll"><table>
+        <thead><tr>
+          <th>Service</th><th>Rollout</th><th>Version</th><th class="n">Pods ready</th><th class="n">HPA range</th>
+          <th class="n">CPU / target</th><th class="n">Requests/s</th><th class="n">p95 latency</th><th class="n">5xx errors</th><th class="n">Restarts</th>
+        </tr></thead>
+        <tbody id="services"></tbody>
+      </table></div>
+    </section>
+    <section>
+      <h2>Nodes</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Node</th><th>Status</th><th>Pool</th><th class="n">Pods</th><th class="n">CPU used</th><th class="n">Memory used</th><th class="n">Age</th></tr></thead>
+        <tbody id="nodes"></tbody>
+      </table></div>
+    </section>
+    <section>
+      <h2>Scaling and health events</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Time</th><th>Event</th><th>Object</th><th>Detail</th></tr></thead>
+        <tbody id="events"></tbody>
+      </table></div>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

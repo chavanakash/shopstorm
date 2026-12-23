@@ -1,0 +1,9 @@
+apiVersion: v2
+name: ingress
+description: NGINX Ingress Controller, the single entry point for all traffic
+type: application
+version: 1.0.0
+dependencies:
+  - name: nginx-ingress
+    version: 2.9.2
+    repository: https://helm.nginx.com/stable

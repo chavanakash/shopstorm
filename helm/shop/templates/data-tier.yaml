@@ -1,0 +1,118 @@
+{{- $pg := dict "root" $ "name" "postgres" "tier" "data" }}
+{{- $redis := dict "root" $ "name" "redis" "tier" "data" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+data:
+  init.sql: |- {{- .Files.Get "files/init.sql" | nindent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels: {{- include "shop.labels" $pg | nindent 4 }}
+spec:
+  clusterIP: None
+  selector: {{- include "shop.selector" $pg | nindent 4 }}
+  ports: [{ name: postgres, port: 5432 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  labels: {{- include "shop.labels" $pg | nindent 4 }}
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: {{- include "shop.selector" $pg | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "shop.labels" $pg | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: { pool: system }
+      securityContext: { runAsUser: 70, runAsGroup: 70, fsGroup: 70, runAsNonRoot: true }
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image }}
+          args: [-c, max_connections=120, -c, shared_buffers=64MB]
+          ports: [{ name: postgres, containerPort: 5432 }]
+          env:
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            {{- range $env, $key := dict "POSTGRES_USER" "username" "POSTGRES_PASSWORD" "password" "POSTGRES_DB" "database" }}
+            - name: {{ $env }}
+              valueFrom: { secretKeyRef: { name: {{ $.Values.postgres.secretName }}, key: {{ $key }} } }
+            {{- end }}
+          readinessProbe:
+            exec: { command: [sh, -c, 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'] }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 96Mi }
+            limits: { memory: 384Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: init, mountPath: /docker-entrypoint-initdb.d }
+      volumes:
+        - name: init
+          configMap: { name: postgres-init }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: {{ .Values.postgres.storage }} } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  labels: {{- include "shop.labels" $redis | nindent 4 }}
+spec:
+  selector: {{- include "shop.selector" $redis | nindent 4 }}
+  ports: [{ name: redis, port: 6379 }]
+---
+# Carts, notifications and demo stock levels are disposable, so Redis has no volume.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  labels: {{- include "shop.labels" $redis | nindent 4 }}
+spec:
+  serviceName: redis
+  replicas: 1
+  selector:
+    matchLabels: {{- include "shop.selector" $redis | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "shop.labels" $redis | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: { pool: system }
+      securityContext: { runAsUser: 999, runAsGroup: 1000, runAsNonRoot: true }
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image }}
+          args: [redis-server, --save, "", --appendonly, "no", --maxmemory, 96mb, --maxmemory-policy, volatile-lru]
+          ports: [{ name: redis, containerPort: 6379 }]
+          readinessProbe:
+            exec: { command: [redis-cli, ping] }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+# Enforces the 3-tier boundary: only the application tier can reach the data.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: data-tier
+spec:
+  podSelector: { matchLabels: { tier: data } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { tier: app } }
+      ports:
+        - { port: 5432 }
+        - { port: 6379 }

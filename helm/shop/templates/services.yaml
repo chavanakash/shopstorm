@@ -1,0 +1,14 @@
+{{- range $name, $raw := .Values.services }}
+{{- $svc := include "shop.service" (dict "root" $ "svc" $raw) | fromYaml }}
+{{- $ctx := dict "root" $ "name" $name "tier" $svc.tier }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "shop.labels" $ctx | nindent 4 }}
+spec:
+  selector: {{- include "shop.selector" $ctx | nindent 4 }}
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+{{- end }}

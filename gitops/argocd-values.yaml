@@ -1,0 +1,23 @@
+# ArgoCD without the optional components, to fit a laptop.
+global:
+  domain: argocd.localhost
+  nodeSelector: { pool: system }
+configs:
+  params:
+    server.insecure: true # plain HTTP on localhost only
+  cm:
+    timeout.reconciliation: 60s
+dex: { enabled: false }
+notifications: { enabled: false }
+applicationSet: { replicas: 0 }
+controller:
+  resources: { requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 640Mi } }
+repoServer:
+  resources: { requests: { cpu: 25m, memory: 64Mi }, limits: { memory: 384Mi } }
+redis:
+  resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
+server:
+  resources: { requests: { cpu: 25m, memory: 48Mi }, limits: { memory: 192Mi } }
+  ingress:
+    enabled: true
+    ingressClassName: nginx

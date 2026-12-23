@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: shop
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: "https://github.com/chavanakash/shopstorm.git"
+    targetRevision: main
+    path: helm/shop
+    helm:
+      releaseName: shop
+      valueFiles: [values.yaml, image-tags.yaml]
+  destination: { server: "https://kubernetes.default.svc", namespace: shop }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry: { limit: 10, backoff: { duration: 10s, factor: 2, maxDuration: 2m } }

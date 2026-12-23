@@ -1,0 +1,117 @@
+name: Build and deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["services/**", "docker/templates/**"]
+  pull_request:
+    paths: ["services/**", "docker/templates/**", "helm/**", "scripts/**"]
+  workflow_dispatch:
+    inputs:
+      service:
+        description: What to build
+        type: choice
+        default: changed
+        options:
+          - changed
+          - all
+          - cart-service
+          - inventory-service
+          - notification-service
+          - order-service
+          - payment-service
+          - platform-dashboard
+          - product-service
+          - recommendation-service
+          - storefront
+          - user-service
+      services:
+        description: Or several services, separated by commas (overrides the choice above)
+        type: string
+        default: ""
+
+# Runs queue up instead of racing to update the image tags.
+concurrency:
+  group: ci-${{ github.ref }}
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY_USER: dockerizzz
+  IMAGE_PREFIX: dockerizzz/shopstorm-
+
+jobs:
+  select:
+    name: Select services
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.pick.outputs.services }}
+      tag: ${{ steps.pick.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - id: pick
+        env:
+          SELECTION: ${{ inputs.services || inputs.service || 'changed' }}
+        run: |
+          services="$(scripts/detect-changes.sh "$SELECTION")"
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+          echo "tag=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Building: $services" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the Helm chart
+        run: helm lint helm/shop -f helm/shop/image-tags.yaml
+
+  build:
+    name: ${{ matrix.service }}
+    needs: select
+    if: needs.select.outputs.services != '[]'
+    runs-on: ubuntu-24.04-arm # Apple Silicon needs arm64 images
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.select.outputs.services) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Generate the multi-stage Dockerfile
+        run: scripts/generate-dockerfiles.sh "${{ matrix.service }}"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        if: github.event_name != 'pull_request'
+        with:
+          username: ${{ env.REGISTRY_USER }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Test, build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: services/${{ matrix.service }}
+          platforms: linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ env.IMAGE_PREFIX }}${{ matrix.service }}:${{ needs.select.outputs.tag }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,scope=${{ matrix.service }},mode=max
+
+  release:
+    name: Update image tags
+    needs: [select, build]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: main }
+      - name: Commit the new tags for ArgoCD to deploy
+        env:
+          SERVICES: ${{ needs.select.outputs.services }}
+          TAG: ${{ needs.select.outputs.tag }}
+        run: |
+          for service in $(jq -r '.[]' <<< "$SERVICES"); do
+            service="$service" yq -i '.services[strenv(service)].tag = strenv(TAG)' helm/shop/image-tags.yaml
+          done
+          git diff --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Deploy $TAG: $(jq -r 'join(", ")' <<< "$SERVICES")"
+          git pull --rebase
+          git push

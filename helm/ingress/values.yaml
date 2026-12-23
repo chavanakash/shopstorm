@@ -1,0 +1,18 @@
+nginx-ingress:
+  controller:
+    ingressClass: { name: nginx, create: true, setAsDefaultIngress: true }
+    nodeSelector: { pool: system }
+    enableCustomResources: false
+    enableLatencyMetrics: true
+    telemetryReporting: { enable: false }
+    service:
+      type: LoadBalancer
+      externalTrafficPolicy: Cluster # every node forwards to the controller
+    resources:
+      requests: { cpu: 100m, memory: 96Mi }
+      limits: { memory: 256Mi }
+    config:
+      entries:
+        worker-processes: "2"
+  prometheus:
+    create: true

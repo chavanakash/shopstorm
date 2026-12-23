@@ -1,0 +1,90 @@
+# Every service shares one set of templates; this file holds the differences.
+image:
+  registry: docker.io/dockerizzz
+  prefix: shopstorm-
+  pullPolicy: IfNotPresent
+
+hosts:
+  shop: shop.localhost
+  platform: platform.localhost
+
+# Applied to every service unless the service overrides it.
+defaults:
+  pool: apps
+  tier: app
+  resources:
+    requests: { cpu: 100m, memory: 64Mi }
+    limits: { cpu: 400m, memory: 128Mi }
+  autoscaling: { min: 1, max: 3, targetCPU: 60 }
+  metrics: true
+
+# tier:      web, app or platform. Only "app" pods may reach the data tier.
+# path:      public route on hosts.shop. Omit it to keep a service internal.
+# databases: connection settings to inject (postgres, redis).
+services:
+  storefront:
+    tier: web
+    path: /
+    metrics: false # static files: its traffic is measured at the ingress
+    resources:
+      requests: { cpu: 50m, memory: 16Mi }
+      limits: { cpu: 200m, memory: 64Mi }
+    autoscaling: { min: 1, max: 2, targetCPU: 60 }
+  product-service:
+    path: /api/products
+    databases: [postgres]
+    autoscaling: { min: 1, max: 5, targetCPU: 60 }
+    resources:
+      requests: { cpu: 100m, memory: 80Mi }
+      limits: { cpu: 400m, memory: 160Mi }
+  user-service:
+    path: /api/users
+    databases: [postgres]
+    autoscaling: { min: 1, max: 3, targetCPU: 60 }
+    resources:
+      requests: { cpu: 100m, memory: 80Mi }
+      limits: { cpu: 400m, memory: 160Mi }
+  cart-service:
+    path: /api/cart
+    databases: [redis]
+    autoscaling: { min: 1, max: 4, targetCPU: 60 }
+    resources:
+      requests: { cpu: 100m, memory: 24Mi }
+      limits: { cpu: 400m, memory: 96Mi }
+  inventory-service:
+    path: /api/inventory
+    databases: [redis]
+    resources:
+      requests: { cpu: 100m, memory: 24Mi }
+      limits: { cpu: 400m, memory: 96Mi }
+  order-service:
+    path: /api/orders
+    databases: [postgres]
+    autoscaling: { min: 1, max: 4, targetCPU: 60 }
+    resources:
+      requests: { cpu: 100m, memory: 160Mi }
+      limits: { cpu: 1000m, memory: 256Mi }
+  payment-service: {}
+  recommendation-service:
+    path: /api/recommendations
+  notification-service:
+    path: /api/notifications
+    databases: [redis]
+    resources:
+      requests: { cpu: 100m, memory: 80Mi }
+      limits: { cpu: 400m, memory: 192Mi }
+  platform-dashboard:
+    tier: platform
+    pool: system
+    kubernetesReader: true
+    autoscaling: null # one fixed replica
+    resources:
+      requests: { cpu: 25m, memory: 24Mi }
+      limits: { cpu: 200m, memory: 96Mi }
+
+postgres:
+  image: docker.io/library/postgres:16-alpine
+  secretName: postgres-credentials # created by scripts/cluster.sh, never stored in git
+  storage: 1Gi
+redis:
+  image: docker.io/library/redis:7-alpine

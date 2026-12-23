@@ -1,0 +1,37 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop
+  annotations:
+    # Route to the Service, not to individual pods. Otherwise NGINX reloads every
+    # time a pod comes or goes, which drops client connections during scaling.
+    nginx.org/use-cluster-ip: "true"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: {{ .Values.hosts.shop }}
+      http:
+        paths:
+          {{- range $name, $svc := .Values.services }}
+          {{- if $svc.path }}
+          - path: {{ $svc.path }}
+            pathType: Prefix
+            backend: { service: { name: {{ $name }}, port: { name: http } } }
+          {{- end }}
+          {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: platform
+  annotations:
+    nginx.org/use-cluster-ip: "true"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: {{ .Values.hosts.platform }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: platform-dashboard, port: { name: http } } }
