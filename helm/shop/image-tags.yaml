@@ -17,6 +17,6 @@ services:
   recommendation-service:
     tag: "555b4c0c0fcc"
   storefront:
-    tag: "555b4c0c0fcc"
+    tag: "8d3a211c3662"
   user-service:
     tag: "555b4c0c0fcc"
