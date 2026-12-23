@@ -1,15 +1,15 @@
 # The deployed version of each service (a git commit). CI updates this file; ArgoCD applies it.
 services:
   cart-service:
-    tag: "555b4c0c0fcc"
+    tag: "1c5b7b14b039"
   inventory-service:
     tag: "555b4c0c0fcc"
   notification-service:
-    tag: "555b4c0c0fcc"
+    tag: "1c5b7b14b039"
   order-service:
-    tag: "555b4c0c0fcc"
+    tag: "1c5b7b14b039"
   payment-service:
-    tag: "555b4c0c0fcc"
+    tag: "1c5b7b14b039"
   platform-dashboard:
     tag: "555b4c0c0fcc"
   product-service:
@@ -17,8 +17,8 @@ services:
   recommendation-service:
     tag: "555b4c0c0fcc"
   sales-service:
-    tag: "none"
+    tag: "1c5b7b14b039"
   storefront:
-    tag: "ee8ee58143dc"
+    tag: "1c5b7b14b039"
   user-service:
-    tag: "555b4c0c0fcc"
+    tag: "1c5b7b14b039"
