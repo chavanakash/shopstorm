@@ -59,7 +59,7 @@ make down           # delete everything
 2. On Docker Hub, create an access token with read and write scope. In the GitHub repository, add it under
    Settings > Secrets and variables > Actions as `DOCKERHUB_TOKEN`.
 3. In Actions, run **CI** with `all`. It pushes the images, then **CD** commits their tags to `helm/shop/image-tags.yaml`.
-4. `git pull`, then `make cluster` and `make gitops` on a cluster that has not used `make local`.
+4. `git pull`, then `make cluster` and `make gitops`. ArgoCD also takes over a cluster that was set up with `make local`.
 
 From then on, a push to `main` is a deployment:
 
