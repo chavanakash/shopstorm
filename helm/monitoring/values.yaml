@@ -67,8 +67,8 @@ grafana:
   testFramework: { enabled: false }
   admin: { existingSecret: grafana-admin, userKey: username, passwordKey: password }
   resources:
-    requests: { cpu: 50m, memory: 128Mi }
-    limits: { memory: 384Mi }
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 1Gi } # it was killed at 384Mi when dashboards were opened
   ingress:
     enabled: true
     ingressClassName: nginx
