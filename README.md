@@ -58,20 +58,24 @@ make down           # delete everything
 1. Push this folder to a **public** GitHub repository, `chavanakash/shopstorm`. If you use another name, change `repoURL` in `gitops/`.
 2. On Docker Hub, create an access token with read and write scope. In the GitHub repository, add it under
    Settings > Secrets and variables > Actions as `DOCKERHUB_TOKEN`.
-3. In Actions, run **CI** with `all`. It pushes the images, then **CD** commits their tags to `helm/shop/image-tags.yaml`.
+3. In Actions, run **CI** with `all`. It pushes the images. Then run **CD**, which commits their tags to `helm/shop/image-tags.yaml`.
 4. `git pull`, then `make cluster` and `make gitops`. ArgoCD also takes over a cluster that was set up with `make local`.
 
-From then on, a push to `main` is a deployment:
+From then on, a release looks like this:
 
 ```
-CI  (ci.yaml)  push ─> find changed services ─> test, build and push only those
-CD  (cd.yaml)  after CI succeeds ─> check the images exist ─> commit the new tags
+CI  (ci.yaml)  run by hand ─> find changed services ─> test, build and push only those
+CD  (cd.yaml)  run by hand ─> check the images exist ─> commit the new tags
 ArgoCD         sees the commit ─> rolling update in the cluster
 ```
 
-A service is rebuilt when its folder, or its language's Dockerfile template, differs from the commit it was last built from.
-For a manual run, choose one service, `all`, `changed`, or type a comma-separated list. To roll back,
-run **CD** by hand with the service and an earlier image tag, or revert the "Deploy …" commit.
+Both workflows are started by hand, in the Actions tab:
+
+1. **CI**: choose `changed` (the default), one service, `all`, or type a comma-separated list.
+2. **CD**: choose `last-build` (the default) to release everything the latest CI run built, or one service.
+
+With `changed`, a service is rebuilt when its folder, or its language's Dockerfile template, differs from its live version.
+To roll back, run **CD** with the service and an earlier image tag, or revert the "Deploy …" commit.
 
 ## How scaling works
 

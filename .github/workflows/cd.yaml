@@ -4,17 +4,14 @@
 name: CD
 
 on:
-  workflow_run: # after every successful CI run on main
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
-  workflow_dispatch: # deploy or roll back one service by hand
+  workflow_dispatch:
     inputs:
       service:
-        description: Service to deploy
+        description: What to release (last-build = everything the latest CI run built)
         type: choice
-        required: true
+        default: last-build
         options:
+          - last-build
           - cart-service
           - inventory-service
           - notification-service
@@ -26,9 +23,9 @@ on:
           - storefront
           - user-service
       tag:
-        description: Image tag, for example an earlier one to roll back to
+        description: Only to roll back one service - an earlier image tag. Leave empty for its latest build.
         type: string
-        required: true
+        default: ""
 
 # One release at a time.
 concurrency:
@@ -36,7 +33,7 @@ concurrency:
 
 permissions:
   contents: write
-  actions: read # to download the CI run's release.json
+  actions: read # to read what CI built
 
 env:
   IMAGE_PREFIX: dockerizzz/shopstorm-
@@ -45,29 +42,16 @@ jobs:
   release:
     name: Release
     runs-on: ubuntu-latest
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
     steps:
       - uses: actions/checkout@v7
         with: { ref: main }
 
-      - name: Get the CI run's release
-        if: github.event_name == 'workflow_run'
-        uses: actions/download-artifact@v8
-        with:
-          name: release
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ github.token }}
-
-      - name: Use the chosen service and tag
-        if: github.event_name == 'workflow_dispatch'
+      - name: Work out what to release
         env:
+          GH_TOKEN: ${{ github.token }}
           SERVICE: ${{ inputs.service }}
           TAG: ${{ inputs.tag }}
-        run: |
-          [[ "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "::error::invalid image tag"; exit 1; }
-          jq -n --arg service "$SERVICE" --arg tag "$TAG" '{services: [$service], tag: $tag}' > release.json
+        run: scripts/resolve-release.sh "$SERVICE" "$TAG"
 
       - name: Check that every image exists
         run: |

@@ -18,3 +18,4 @@ docker/toke.txt
 *token*.txt
 *.pem
 *.key
+release.json
