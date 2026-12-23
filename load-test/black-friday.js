@@ -22,7 +22,7 @@ export const options = {
         { target: 4, duration: secs(45) },          // quiet morning
         { target: PEAK, duration: secs(30) },       // doors open
         { target: PEAK, duration: secs(150) },      // peak
-        { target: PEAK * 0.5, duration: secs(60) }, // afternoon
+        { target: Math.round(PEAK / 2), duration: secs(60) }, // afternoon
         { target: 2, duration: secs(75) },          // evening
       ],
     },
