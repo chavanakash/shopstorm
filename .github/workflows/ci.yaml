@@ -1,4 +1,5 @@
-name: Build and deploy
+# Builds, tests and pushes images. cd.yaml then releases them.
+name: CI
 
 on:
   push:
@@ -30,7 +31,6 @@ on:
         type: string
         default: ""
 
-# Runs queue up instead of racing to update the image tags.
 concurrency:
   group: ci-${{ github.ref }}
 
@@ -61,6 +61,14 @@ jobs:
           echo "Building: $services" >> "$GITHUB_STEP_SUMMARY"
       - name: Check the Helm chart
         run: helm lint helm/shop -f helm/shop/image-tags.yaml
+      - name: Record what is being built, for the CD workflow
+        env:
+          SERVICES: ${{ steps.pick.outputs.services }}
+          TAG: ${{ steps.pick.outputs.tag }}
+        run: |
+          jq -n --argjson services "$SERVICES" --arg tag "$TAG" '{services: $services, tag: $tag}' > release.json
+      - uses: actions/upload-artifact@v7
+        with: { name: release, path: release.json, retention-days: 7 }
 
   build:
     name: ${{ matrix.service }}
@@ -90,28 +98,3 @@ jobs:
           tags: ${{ env.IMAGE_PREFIX }}${{ matrix.service }}:${{ needs.select.outputs.tag }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,scope=${{ matrix.service }},mode=max
-
-  release:
-    name: Update image tags
-    needs: [select, build]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with: { ref: main }
-      - name: Commit the new tags for ArgoCD to deploy
-        env:
-          SERVICES: ${{ needs.select.outputs.services }}
-          TAG: ${{ needs.select.outputs.tag }}
-        run: |
-          for service in $(jq -r '.[]' <<< "$SERVICES"); do
-            service="$service" yq -i '.services[strenv(service)].tag = strenv(TAG)' helm/shop/image-tags.yaml
-          done
-          git diff --quiet && exit 0
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Deploy $TAG: $(jq -r 'join(", ")' <<< "$SERVICES")"
-          git pull --rebase
-          git push

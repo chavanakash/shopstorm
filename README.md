@@ -58,18 +58,20 @@ make down           # delete everything
 1. Push this folder to a **public** GitHub repository, `chavanakash/shopstorm`. If you use another name, change `repoURL` in `gitops/`.
 2. On Docker Hub, create an access token with read and write scope. In the GitHub repository, add it under
    Settings > Secrets and variables > Actions as `DOCKERHUB_TOKEN`.
-3. In Actions, run **Build and deploy** with `all`. It pushes the images and commits their tags to `helm/shop/image-tags.yaml`.
+3. In Actions, run **CI** with `all`. It pushes the images, then **CD** commits their tags to `helm/shop/image-tags.yaml`.
 4. `git pull`, then `make cluster` and `make gitops` on a cluster that has not used `make local`.
 
 From then on, a push to `main` is a deployment:
 
 ```
-push ─> find changed services ─> test, build, push only those ─> commit new tags ─> ArgoCD ─> rolling update
+CI  (ci.yaml)  push ─> find changed services ─> test, build and push only those
+CD  (cd.yaml)  after CI succeeds ─> check the images exist ─> commit the new tags
+ArgoCD         sees the commit ─> rolling update in the cluster
 ```
 
 A service is rebuilt when its folder, or its language's Dockerfile template, differs from the commit it was last built from.
-For a manual run, choose one service, `all`, `changed`, or type a comma-separated list. To roll back, revert the
-"Deploy …" commit.
+For a manual run, choose one service, `all`, `changed`, or type a comma-separated list. To roll back,
+run **CD** by hand with the service and an earlier image tag, or revert the "Deploy …" commit.
 
 ## How scaling works
 

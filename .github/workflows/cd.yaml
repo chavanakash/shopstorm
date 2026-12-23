@@ -1,0 +1,102 @@
+# Releases images by committing their tags to helm/shop/image-tags.yaml.
+# ArgoCD runs inside the cluster, sees the commit and does the rolling update,
+# so GitHub never needs access to the cluster.
+name: CD
+
+on:
+  workflow_run: # after every successful CI run on main
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch: # deploy or roll back one service by hand
+    inputs:
+      service:
+        description: Service to deploy
+        type: choice
+        required: true
+        options:
+          - cart-service
+          - inventory-service
+          - notification-service
+          - order-service
+          - payment-service
+          - platform-dashboard
+          - product-service
+          - recommendation-service
+          - storefront
+          - user-service
+      tag:
+        description: Image tag, for example an earlier one to roll back to
+        type: string
+        required: true
+
+# One release at a time.
+concurrency:
+  group: cd
+
+permissions:
+  contents: write
+  actions: read # to download the CI run's release.json
+
+env:
+  IMAGE_PREFIX: dockerizzz/shopstorm-
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: main }
+
+      - name: Get the CI run's release
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v8
+        with:
+          name: release
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Use the chosen service and tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SERVICE: ${{ inputs.service }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "::error::invalid image tag"; exit 1; }
+          jq -n --arg service "$SERVICE" --arg tag "$TAG" '{services: [$service], tag: $tag}' > release.json
+
+      - name: Check that every image exists
+        run: |
+          tag="$(jq -r .tag release.json)"
+          for service in $(jq -r '.services[]' release.json); do
+            docker buildx imagetools inspect "$IMAGE_PREFIX$service:$tag" > /dev/null \
+              || { echo "::error::$IMAGE_PREFIX$service:$tag is not on Docker Hub"; exit 1; }
+          done
+
+      - name: Update the image tags
+        run: |
+          TAG="$(jq -r .tag release.json)"
+          export TAG
+          for service in $(jq -r '.services[]' release.json); do
+            SERVICE="$service" yq -i '.services[strenv(SERVICE)].tag = strenv(TAG)' helm/shop/image-tags.yaml
+          done
+          helm template shop helm/shop -f helm/shop/image-tags.yaml > /dev/null
+          git diff -- helm/shop/image-tags.yaml
+
+      - name: Commit for ArgoCD to deploy
+        run: |
+          if git diff --quiet -- helm/shop/image-tags.yaml; then
+            echo "Nothing to release." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          message="Deploy $(jq -r '.tag + ": " + (.services | join(", "))' release.json)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "$message" -- helm/shop/image-tags.yaml
+          git pull --rebase
+          git push
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
