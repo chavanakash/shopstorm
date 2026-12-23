@@ -1,9 +1,17 @@
 // notification-service keeps the latest notifications for each user in Redis.
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.WebUtilities;
 using Prometheus;
 using StackExchange.Redis;
 
 const int Keep = 20;
+var secret = Environment.GetEnvironmentVariable("AUTH_KEY");
+if (string.IsNullOrEmpty(secret)) throw new InvalidOperationException("AUTH_KEY is not set");
+var authKey = Encoding.UTF8.GetBytes(secret);
+
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
@@ -52,12 +60,31 @@ app.MapPost("/internal/notifications", async (Notification n) =>
     return Results.Accepted(value: new { status = "sent" });
 });
 
-app.MapGet("/api/notifications/{userId:int:min(1)}", async (int userId) =>
+app.MapGet("/api/notifications/{userId:int:min(1)}", async (int userId, HttpRequest request) =>
 {
+    var caller = SessionUser(request.Cookies["session"], authKey);
+    if (caller is null) return Results.Json(new { error = "not signed in" }, statusCode: 401);
+    if (caller != userId) return Results.Json(new { error = "these are not your messages" }, statusCode: 403);
     var items = await redis.GetDatabase().ListRangeAsync($"notifications:{userId}");
     return Results.Ok(new { notifications = items.Select(m => new { message = m.ToString() }) });
 });
 
 app.Run($"http://0.0.0.0:{Environment.GetEnvironmentVariable("PORT") ?? "8080"}");
+
+// Checks the token that user-service signed when the user signed in.
+static int? SessionUser(string? token, byte[] key)
+{
+    var parts = (token ?? "").Split('.');
+    if (parts.Length != 3) return null;
+    try
+    {
+        var expected = HMACSHA256.HashData(key, Encoding.ASCII.GetBytes($"{parts[0]}.{parts[1]}"));
+        if (!CryptographicOperations.FixedTimeEquals(expected, WebEncoders.Base64UrlDecode(parts[2]))) return null;
+        using var json = JsonDocument.Parse(WebEncoders.Base64UrlDecode(parts[1]));
+        var valid = json.RootElement.GetProperty("exp").GetInt64() > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        return valid ? json.RootElement.GetProperty("sub").GetInt32() : null;
+    }
+    catch (FormatException) { return null; }
+}
 
 record Notification(int UserId, string Message);

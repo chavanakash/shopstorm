@@ -1,6 +1,6 @@
 # ShopStorm
 
-A Black Friday shop made of 10 microservices in 5 languages, built to practise DevOps on one laptop: generated
+A Black Friday shop made of 11 microservices in 5 languages, built to practise DevOps on one laptop: generated
 Dockerfiles, selective CI, Helm, ArgoCD, pod and node autoscaling, Prometheus and Grafana. No cloud account is needed.
 
 ## Architecture
@@ -9,7 +9,7 @@ Dockerfiles, selective CI, Helm, ArgoCD, pod and node autoscaling, Prometheus an
 Browser ──> load balancer (k3s ServiceLB) ──> NGINX Ingress Controller
                                                  │
  WEB TIER    storefront ─────────────────────────┤
- APP TIER    product · user · cart · inventory · order · payment · recommendation · notification
+ APP TIER    product · user · cart · inventory · order · payment · recommendation · notification · sales
  DATA TIER   PostgreSQL · Redis        (a NetworkPolicy admits only the app tier)
 
  PLATFORM    platform-dashboard · Prometheus · Grafana · node-exporter · kube-state-metrics · ArgoCD
@@ -17,15 +17,16 @@ Browser ──> load balancer (k3s ServiceLB) ──> NGINX Ingress Controller
 
 | Service | Language | Role | Store |
 |---|---|---|---|
-| storefront | HTML/JS on NGINX | Web page | – |
+| storefront | HTML/JS on NGINX | Shop, sign-in, payment and order pages | – |
 | product-service | Node.js | Catalog | PostgreSQL |
-| user-service | Node.js | Guest profiles (no login) | PostgreSQL |
+| user-service | Node.js | Guests, accounts and sign-in | PostgreSQL |
 | cart-service | Go | Carts | Redis |
 | inventory-service | Go | Atomic stock reservation | Redis |
-| order-service | Java | Checkout | PostgreSQL |
-| payment-service | Python | Simulated payments, 1% declined | – |
+| order-service | Java | Checkout, orders and payment records | PostgreSQL |
+| payment-service | Python | Card tokens and simulated payments | – |
 | recommendation-service | Python | Similar products | – |
 | notification-service | .NET | Order messages | Redis |
+| sales-service | Node.js | Revenue, orders and payments for the shop owner | PostgreSQL (read only) |
 | platform-dashboard | Go | Rollouts, pods, nodes, traffic, latency | – |
 
 ## Requirements
@@ -47,11 +48,29 @@ make down           # delete everything
 | Page | Address |
 |---|---|
 | Shop | http://shop.localhost:8080 |
+| Shop owner's sales page | http://shop.localhost:8080/owner |
 | Platform dashboard | http://platform.localhost:8080 |
 | Grafana | http://grafana.localhost:8080 |
 | ArgoCD (GitOps only) | http://argocd.localhost:8080 |
 
-`make passwords` prints the generated Grafana and ArgoCD logins.
+`make passwords` prints the generated shop owner, Grafana and ArgoCD logins.
+
+## Accounts and payments
+
+- **Guests** can fill a cart and order. **Signing up** keeps that cart and those orders.
+- **Sessions:** user-service signs a session cookie. The cart, order, notification and sales services check the signature with
+  the shared `auth-key` secret, so nobody can open another shopper's cart or orders.
+- **The owner account** comes from the `owner-account` secret. Nobody can sign up as an owner.
+- **Payments:** the browser swaps the card for a token at payment-service, and the order is paid with the token. Only test
+  cards are accepted:
+
+| Card number | Result |
+|---|---|
+| 4242 4242 4242 4242 (Visa), 5555 5555 5555 4444 (Mastercard) | Approved |
+| 4000 0000 0000 0002 | Declined |
+| 4000 0000 0000 9995 | Insufficient funds |
+
+Use any future expiry date and any 3-digit security code.
 
 ## Deploy with GitOps
 
@@ -100,7 +119,8 @@ and disk figures describe the whole VM, not a single node.
 
 1. Create `services/<name>/`. The language is detected from `go.mod`, `package.json`, `pom.xml`, `requirements.txt`, `*.csproj` or `index.html`.
 2. Listen on 8080 and serve `/healthz`, `/readyz` and `/metrics` (with the `http_request_duration_seconds` histogram).
-3. Add it to `helm/shop/values.yaml`, `helm/shop/image-tags.yaml` and the options in `.github/workflows/ci.yaml`.
+3. Add it to `helm/shop/values.yaml`, to `helm/shop/image-tags.yaml` with the tag `"none"`, and to the options in `ci.yaml` and `cd.yaml`.
+   It is deployed when CD releases it for the first time.
 
 ## Layout
 
@@ -115,5 +135,5 @@ scripts/             cluster, deploy, autoscaler and CI helpers
 
 ## Limits of the demo
 
-There is no login, TLS or real payment. Redis and Prometheus lose their data when their pod restarts. PostgreSQL has one
+There is no TLS, password reset, email check or real payment. Redis and Prometheus lose their data when their pod restarts. PostgreSQL has one
 replica and no backup.

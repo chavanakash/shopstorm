@@ -19,6 +19,7 @@ on:
           - platform-dashboard
           - product-service
           - recommendation-service
+          - sales-service
           - storefront
           - user-service
       services:

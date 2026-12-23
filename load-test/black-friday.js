@@ -30,7 +30,7 @@ export const options = {
   thresholds: {
     http_req_failed: ['rate<0.05'],
     http_req_duration: ['p(95)<1500'],
-    checkout_ok: ['rate>0.90'], // about 1% of payments are declined on purpose
+    checkout_ok: ['rate>0.90'], // about 1% of shoppers use a card that is declined
   },
 };
 
@@ -53,11 +53,14 @@ export default function () {
   sleep(Math.random());
   if (Math.random() > 0.6) return; // the rest only browse
 
+  // The guest session arrives as a cookie, which k6 sends back on its own.
   const user = post('/users', { name: 'Shopper' }, 'create user');
   if (user.status !== 201) return;
   const id = user.json('id');
   post(`/cart/${id}`, { productId: pick, quantity: 1 + Math.floor(Math.random() * 3) }, 'add to cart');
   get(`/api/inventory/${pick}`, 'stock');
-  checkoutOk.add(post('/orders', { userId: id }, 'checkout').status === 201);
+  const number = Math.random() < 0.01 ? '4000000000000002' : '4242424242424242';
+  const card = post('/payments/tokens', { number, expMonth: 12, expYear: new Date().getFullYear() + 1, cvc: '123' }, 'card');
+  checkoutOk.add(card.status === 201 && post('/orders', { paymentToken: card.json('token') }, 'checkout').status === 201);
   get(`/api/notifications/${id}`, 'notifications');
 }

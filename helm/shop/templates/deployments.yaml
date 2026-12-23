@@ -1,6 +1,8 @@
 {{- range $name, $raw := .Values.services }}
 {{- $svc := include "shop.service" (dict "root" $ "svc" $raw) | fromYaml }}
 {{- $ctx := dict "root" $ "name" $name "tier" $svc.tier }}
+{{- /* A new service has the tag "none" until its first release. */}}
+{{- if ne (toString $svc.tag) "none" }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -64,6 +66,16 @@ spec:
               valueFrom: { secretKeyRef: { name: {{ $.Values.postgres.secretName }}, key: {{ $key }} } }
             {{- end }}
             {{- end }}
+            {{- if $svc.auth }}
+            - name: AUTH_KEY
+              valueFrom: { secretKeyRef: { name: {{ $.Values.authSecret }}, key: password } }
+            {{- end }}
+            {{- if $svc.owner }}
+            - name: OWNER_EMAIL
+              valueFrom: { secretKeyRef: { name: {{ $.Values.ownerSecret }}, key: username } }
+            - name: OWNER_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ $.Values.ownerSecret }}, key: password } }
+            {{- end }}
             {{- range $k, $v := $svc.env }}
             - { name: {{ $k }}, value: {{ $v | quote }} }
             {{- end }}
@@ -92,4 +104,5 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+{{- end }}
 {{- end }}

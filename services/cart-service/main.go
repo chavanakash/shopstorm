@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"regexp"
 	"sort"
@@ -43,6 +44,10 @@ func toItems(hash map[string]string) []item {
 
 func main() {
 	rdb := redis.NewClient(&redis.Options{Addr: env("REDIS_ADDR", "localhost:6379"), PoolSize: 20})
+	key := []byte(env("AUTH_KEY", ""))
+	if len(key) == 0 {
+		log.Fatal("AUTH_KEY is not set")
+	}
 	mux := http.NewServeMux()
 	const route = "/api/cart/{userId}"
 
@@ -51,6 +56,15 @@ func main() {
 			id := r.PathValue("userId")
 			if !validID.MatchString(id) {
 				writeError(w, http.StatusBadRequest, "invalid user id")
+				return
+			}
+			s, ok := sessionFrom(r, key)
+			if !ok {
+				writeError(w, http.StatusUnauthorized, "not signed in")
+				return
+			}
+			if strconv.Itoa(s.UserID) != id {
+				writeError(w, http.StatusForbidden, "this is not your cart")
 				return
 			}
 			h(w, r, "cart:"+id)

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sales | ShopStorm</title>
+  <link rel="stylesheet" href="/owner/style.css">
+</head>
+<body>
+  <header>
+    <b>ShopStorm sales</b>
+    <nav><a href="/">Shop</a><button id="signout" type="button">Sign out</button></nav>
+  </header>
+  <main id="main" hidden>
+    <div class="filters">
+      <div role="group" aria-label="Period" id="days">
+        <button data-v="1">Today</button><button data-v="7" aria-pressed="true">7 days</button><button data-v="30">30 days</button><button data-v="all">All time</button>
+      </div>
+      <label>Customers <select id="customers"><option value="all">Everyone</option><option value="accounts">With an account</option><option value="guests">Guests</option></select></label>
+    </div>
+    <p id="error" role="alert" hidden></p>
+    <section class="kpis" id="kpis" aria-label="Key figures"></section>
+    <section>
+      <h2 id="chart-title">Revenue</h2>
+      <div class="chart" id="chart" aria-hidden="true"></div>
+      <details><summary>Show as a table</summary><div class="scroll"><table id="series"></table></div></details>
+    </section>
+    <div class="two">
+      <section><h2>Payments</h2><div class="scroll"><table id="payments"></table></div></section>
+      <section><h2>Best sellers</h2><div class="scroll"><table id="products"></table></div></section>
+    </div>
+    <p class="note">Payments and products are recorded only for orders placed since the payment page was added. Revenue covers every order.</p>
+    <section><h2>Orders</h2><div class="scroll"><table id="orders"></table></div><button id="more" type="button" hidden>Show older orders</button></section>
+    <section id="declined-section" hidden><h2>Declined payments</h2><div class="scroll"><table id="declined"></table></div></section>
+  </main>
+  <main id="denied" hidden><h1>This page is for the shop owner</h1><p>You are signed in with a different account.</p><p><a href="/signin?next=/owner">Sign in as the owner</a></p></main>
+  <div id="tip" role="presentation" hidden></div>
+  <script src="/owner/app.js"></script>
+</body>
+</html>

@@ -20,16 +20,22 @@ class ServiceClient {
     }
 
     JsonNode call(String method, String url, Object body) {
+        return call(method, url, body, null);
+    }
+
+    /** Passes the shopper's session cookie on, for services that check it. */
+    JsonNode call(String method, String url, Object body, Session session) {
         try {
             var publisher = body == null ? HttpRequest.BodyPublishers.noBody()
                     : HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body));
             var request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(5))
-                    .header("Content-Type", "application/json").method(method, publisher).build();
-            var response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+                    .header("Content-Type", "application/json").method(method, publisher);
+            if (session != null) request.header("Cookie", session.cookie());
+            var response = http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
             int status = response.statusCode();
             if (status < 300) return json.readTree(response.body());
             // Business outcomes pass through; anything else is an upstream failure.
-            if (status == 402) throw new ApiException(402, "payment declined");
+            if (status == 402) throw new PaymentDeclined(json.readTree(response.body()));
             if (status == 409) throw new ApiException(409, json.readTree(response.body()).path("error").asText("out of stock"));
             throw new ApiException(502, "upstream service failed");
         } catch (IOException e) {

@@ -16,11 +16,9 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.Executors;
-import java.util.regex.Pattern;
 
 public class Main {
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Pattern BY_USER = Pattern.compile("/api/orders/([1-9]\\d{0,8})");
     private static final Histogram DURATION = Histogram.build("http_request_duration_seconds", "HTTP request latency")
             .labelNames("method", "route", "status")
             .buckets(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5).register();
@@ -30,6 +28,8 @@ public class Main {
     public static void main(String[] args) throws IOException {
         // Without this, the JDK server can hold small responses back for ~40 ms.
         System.setProperty("sun.net.httpserver.nodelay", "true");
+        String authKey = OrderService.env("AUTH_KEY", "");
+        if (authKey.isEmpty()) throw new IllegalStateException("AUTH_KEY is not set");
         DefaultExports.initialize();
         var config = new HikariConfig();
         config.setJdbcUrl("jdbc:postgresql://" + OrderService.env("PGHOST", "localhost") + ":5432/" + OrderService.env("PGDATABASE", "shop"));
@@ -53,7 +53,7 @@ public class Main {
             TextFormat.write004(out, CollectorRegistry.defaultRegistry.metricFamilySamples());
             send(ex, 200, TextFormat.CONTENT_TYPE_004, out.toString());
         });
-        server.createContext("/api/orders", ex -> api(ex, orders));
+        server.createContext("/api/orders", ex -> api(ex, orders, authKey));
         server.start();
         System.out.println("order-service listening");
 
@@ -63,11 +63,11 @@ public class Main {
         }));
     }
 
-    private static void api(HttpExchange ex, OrderService orders) throws IOException {
+    private static void api(HttpExchange ex, OrderService orders, String authKey) throws IOException {
         long start = System.nanoTime();
         Result r;
         try {
-            r = route(ex, orders);
+            r = route(ex, orders, authKey);
         } catch (ApiException e) {
             r = new Result(e.status, "/api/orders", Map.of("error", e.getMessage()));
         } catch (RuntimeException e) {
@@ -78,23 +78,22 @@ public class Main {
         DURATION.labels(ex.getRequestMethod(), r.route, String.valueOf(r.status)).observe((System.nanoTime() - start) / 1e9);
     }
 
-    private static Result route(HttpExchange ex, OrderService orders) throws IOException {
-        String path = ex.getRequestURI().getPath();
-        if (path.equals("/api/orders") && ex.getRequestMethod().equals("POST")) {
-            int userId;
-            try {
-                userId = JSON.readTree(ex.getRequestBody().readNBytes(10_240)).path("userId").asInt();
-            } catch (JsonProcessingException e) {
-                throw new ApiException(400, "invalid JSON body");
-            }
-            if (userId <= 0) throw new ApiException(400, "userId is required");
-            return new Result(201, "/api/orders", orders.place(userId));
+    /** Shoppers only ever see and place their own orders: the user comes from the session. */
+    private static Result route(HttpExchange ex, OrderService orders, String authKey) throws IOException {
+        String method = ex.getRequestMethod();
+        if (!ex.getRequestURI().getPath().equals("/api/orders") || !(method.equals("POST") || method.equals("GET"))) {
+            return new Result(404, "unmatched", Map.of("error", "not found"));
         }
-        var match = BY_USER.matcher(path);
-        if (match.matches() && ex.getRequestMethod().equals("GET")) {
-            return new Result(200, "/api/orders/:userId", Map.of("orders", orders.list(Integer.parseInt(match.group(1)))));
+        var session = Session.require(ex.getRequestHeaders().getFirst("Cookie"), authKey, System.currentTimeMillis() / 1000);
+        if (method.equals("GET")) return new Result(200, "/api/orders", Map.of("orders", orders.list(session.userId())));
+        String paymentToken;
+        try {
+            paymentToken = JSON.readTree(ex.getRequestBody().readNBytes(10_240)).path("paymentToken").asText();
+        } catch (JsonProcessingException e) {
+            throw new ApiException(400, "invalid JSON body");
         }
-        return new Result(404, "unmatched", Map.of("error", "not found"));
+        if (paymentToken.isEmpty()) throw new ApiException(400, "paymentToken is required");
+        return new Result(201, "/api/orders", orders.place(session, paymentToken));
     }
 
     private static void send(HttpExchange ex, int status, String type, String body) throws IOException {

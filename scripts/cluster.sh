@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Manages the local Kubernetes cluster (k3s nodes running in Docker).
-#   scripts/cluster.sh up | down | passwords
+#   scripts/cluster.sh up | down | secrets | passwords
 source "$(dirname "$0")/lib.sh"
 
 install_k3d() {
@@ -37,13 +37,21 @@ up() {
   fi
   k3d kubeconfig get "$CLUSTER" > "$KUBECONFIG"
   chmod 600 "$KUBECONFIG"
-  ensure_secret shop postgres-credentials shop database=shop
-  ensure_secret monitoring grafana-admin admin
+  secrets
   kubectl get nodes -L pool
+}
+
+# Safe to repeat: secrets that exist are left alone.
+secrets() {
+  ensure_secret shop postgres-credentials shop database=shop
+  ensure_secret shop auth-key session
+  ensure_secret shop owner-account owner@shopstorm.example
+  ensure_secret monitoring grafana-admin admin
 }
 
 passwords() {
   show() { kubectl -n "$1" get secret "$2" -o "jsonpath={.data.$3}" 2>/dev/null | base64 -d; }
+  echo "Owner    http://shop.localhost:$HTTP_PORT/owner  $(show shop owner-account username) / $(show shop owner-account password)"
   echo "Grafana  http://grafana.localhost:$HTTP_PORT  admin / $(show monitoring grafana-admin password)"
   echo "ArgoCD   http://argocd.localhost:$HTTP_PORT   admin / $(show argocd argocd-initial-admin-secret password)"
 }
@@ -51,6 +59,7 @@ passwords() {
 case "${1:-}" in
   up) up ;;
   down) install_k3d; k3d cluster delete "$CLUSTER"; rm -f "$KUBECONFIG" ;;
+  secrets) secrets ;;
   passwords) passwords ;;
-  *) die "usage: $0 up|down|passwords" ;;
+  *) die "usage: $0 up|down|secrets|passwords" ;;
 esac

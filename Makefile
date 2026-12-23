@@ -18,7 +18,7 @@ black-friday: ## Run the load test with node autoscaling (PEAK=40 MINUTES=6)
 	@scripts/black-friday.sh
 status: ## Show nodes, pods, autoscalers and ArgoCD apps
 	@$(KUBE) get nodes -L pool,autoscaled; echo; $(KUBE) -n shop get pods -o wide; echo; $(KUBE) -n shop get hpa; echo; $(KUBE) -n argocd get applications 2>/dev/null || true
-passwords: ## Print the Grafana and ArgoCD logins
+passwords: ## Print the shop owner, Grafana and ArgoCD logins
 	@scripts/cluster.sh passwords
 down: ## Delete the cluster and all its data
 	@scripts/cluster.sh down

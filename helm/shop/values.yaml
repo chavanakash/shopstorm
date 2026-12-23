@@ -21,6 +21,8 @@ defaults:
 # tier:      web, app or platform. Only "app" pods may reach the data tier.
 # path:      public route on hosts.shop. Omit it to keep a service internal.
 # databases: connection settings to inject (postgres, redis).
+# auth:      inject the key that signs and checks login sessions.
+# owner:     inject the shop owner's login, so that the account can be created.
 services:
   storefront:
     tier: web
@@ -39,6 +41,8 @@ services:
       limits: { cpu: 400m, memory: 160Mi }
   user-service:
     path: /api/users
+    auth: true
+    owner: true
     databases: [postgres]
     autoscaling: { min: 1, max: 3, targetCPU: 60 }
     resources:
@@ -46,6 +50,7 @@ services:
       limits: { cpu: 400m, memory: 160Mi }
   cart-service:
     path: /api/cart
+    auth: true
     databases: [redis]
     autoscaling: { min: 1, max: 4, targetCPU: 60 }
     resources:
@@ -59,20 +64,33 @@ services:
       limits: { cpu: 400m, memory: 96Mi }
   order-service:
     path: /api/orders
+    auth: true
     databases: [postgres]
     autoscaling: { min: 1, max: 4, targetCPU: 60 }
     resources:
       requests: { cpu: 100m, memory: 160Mi }
       limits: { cpu: 1000m, memory: 256Mi }
-  payment-service: {}
+  payment-service:
+    path: /api/payments # card tokens only; charging is internal
+    auth: true
   recommendation-service:
     path: /api/recommendations
   notification-service:
     path: /api/notifications
+    auth: true
     databases: [redis]
     resources:
       requests: { cpu: 100m, memory: 80Mi }
       limits: { cpu: 400m, memory: 192Mi }
+  sales-service:
+    path: /owner
+    auth: true
+    databases: [postgres]
+    pool: system # not shopper traffic, so it stays off the busy workers
+    autoscaling: null # one fixed replica
+    resources:
+      requests: { cpu: 25m, memory: 64Mi }
+      limits: { cpu: 300m, memory: 160Mi }
   platform-dashboard:
     tier: platform
     pool: system
@@ -81,6 +99,10 @@ services:
     resources:
       requests: { cpu: 25m, memory: 24Mi }
       limits: { cpu: 200m, memory: 96Mi }
+
+# Both secrets are created by scripts/cluster.sh, never stored in git.
+authSecret: auth-key
+ownerSecret: owner-account
 
 postgres:
   image: docker.io/library/postgres:16-alpine

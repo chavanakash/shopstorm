@@ -21,6 +21,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
       <input id="search" type="search" placeholder="Search products" autocomplete="off">
     </label>
+    <nav class="account" id="account" aria-label="Account"></nav>
     <button class="cart-button" id="open-cart" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h3l2.5 12h11L21 7H6"/><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/></svg>
       Cart <span class="count" id="count">0</span>
@@ -52,7 +53,6 @@
   </main>
 
   <footer>
-    <span id="who"></span>
     <span>ShopStorm is a demo shop. Payments are simulated and nothing is shipped.</span>
   </footer>
 
@@ -71,14 +71,10 @@
           <h3 id="recs-title"></h3>
           <ul class="lines" id="recs-list"></ul>
         </section>
-        <section id="orders" hidden>
-          <h3>Your orders</h3>
-          <ul class="orders" id="orders-list"></ul>
-        </section>
       </div>
       <div class="panel-foot" id="cart-foot" hidden>
         <div class="total"><span>Total</span><strong id="total"></strong></div>
-        <button class="primary" id="checkout">Place order</button>
+        <a class="primary" href="/checkout">Go to payment</a>
         <button class="link" id="clear">Empty cart</button>
       </div>
     </div>
@@ -89,6 +85,7 @@
   </div>
 
   <script src="/art.js"></script>
+  <script src="/common.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

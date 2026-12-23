@@ -23,6 +23,7 @@ for name in "${names[@]}"; do # one at a time, to keep memory use low
   args+=(--set-string "services.$name.tag=$tag")
 done
 
+"$ROOT/scripts/cluster.sh" secrets
 log "Installing charts"
 if ! helm -n ingress status ingress >/dev/null 2>&1; then
   helm dependency build "$ROOT/helm/ingress" --skip-refresh >/dev/null 2>&1 || helm dependency update "$ROOT/helm/ingress" >/dev/null

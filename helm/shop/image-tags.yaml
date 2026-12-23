@@ -16,6 +16,8 @@ services:
     tag: "555b4c0c0fcc"
   recommendation-service:
     tag: "555b4c0c0fcc"
+  sales-service:
+    tag: "none"
   storefront:
     tag: "ee8ee58143dc"
   user-service:
