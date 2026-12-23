@@ -5,6 +5,9 @@ global:
 configs:
   params:
     server.insecure: true # plain HTTP on localhost only
+    # Downloading the monitoring charts can take over a minute on a home connection.
+    controller.repo.server.timeout.seconds: "240"
+    server.repo.server.timeout.seconds: "240"
   cm:
     timeout.reconciliation: 60s
 dex: { enabled: false }
@@ -13,6 +16,8 @@ applicationSet: { replicas: 0 }
 controller:
   resources: { requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 640Mi } }
 repoServer:
+  env:
+    - { name: ARGOCD_EXEC_TIMEOUT, value: 200s }
   resources: { requests: { cpu: 25m, memory: 64Mi }, limits: { memory: 384Mi } }
 redis:
   resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
